@@ -123,10 +123,14 @@ def select(rows, names=FUSIONS):
                key=lambda r: (r["macro_f1"], r["accuracy"]))
 
 
-def predict_blend(matrices, labels, config):
+def interaction_scores(matrices, labels, config):
     kernel = blend(matrices["text"], matrices["image"],
                    config["share"], config["interaction"])
-    return ridge(kernel, labels, config["alpha"], config["power"]).argmax(1)
+    return ridge(kernel, labels, config["alpha"], config["power"])
+
+
+def predict_blend(matrices, labels, config):
+    return interaction_scores(matrices, labels, config).argmax(1)
 
 
 @threadpool_limits.wrap(limits=2, user_api="blas")
