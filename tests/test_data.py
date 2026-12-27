@@ -2,10 +2,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lab5.data import LABELS, Post, load_posts, make_groups, make_split, read_text
+from lab5.data import LABELS, Post, data_directory, load_posts, make_groups, make_split, read_text
 
 
 class DataTests(unittest.TestCase):
+    def test_single_and_nested_extraction(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "project5"
+            nested = root / "project5"
+            with self.assertRaisesRegex(FileNotFoundError, "--data"):
+                data_directory(root)
+            for folder in (nested, root):
+                (folder / "data").mkdir(parents=True)
+                for name in ("train.txt", "test_without_label.txt"):
+                    (folder / name).touch()
+                self.assertEqual(data_directory(root), folder)
+
     def test_decoding_and_cleanup(self):
         raw = "“@Nick \n #Joy &amp; sunshine https://t.co/test".encode("gb18030")
         self.assertEqual(read_text(raw), ("“@user #Joy & sunshine http", "gb18030"))

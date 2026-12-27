@@ -14,7 +14,7 @@ import numpy as np
 from sklearn.model_selection import StratifiedGroupKFold
 
 
-DEFAULT_ROOT = Path("project5/project5")
+DEFAULT_ROOT = Path("project5")
 LABELS = ("negative", "neutral", "positive")
 SEED = 42
 
@@ -40,7 +40,20 @@ def read_text(raw: bytes) -> tuple[str, str]:
     return " ".join(text.split()), encoding
 
 
+def data_directory(root: Path) -> Path:
+    """Support both 'extract here' and 'extract into project5' layouts."""
+    files = ("train.txt", "test_without_label.txt")
+    for folder in (root, root / "project5"):
+        if (folder / "data").is_dir() and all((folder / f).is_file() for f in files):
+            return folder
+    raise FileNotFoundError(
+        f"Expected data/, train.txt and test_without_label.txt under {root} or "
+        f"{root / 'project5'}. Pass --data PATH to point to the course files."
+    )
+
+
 def load_posts(root: Path) -> tuple[list[Post], list[Post]]:
+    root = data_directory(root)
     seen = set()
     train, test = [], []
     for name, output, allowed in (

@@ -22,10 +22,10 @@ python -m unittest discover -s tests -v
 
 ## 数据准备
 
-从课程渠道取得 `project5.zip`。在仓库根目录解压后确认下列层级。原始数据、模型权重、缓存和署名报告均保留在本地。
+从课程渠道取得 `project5.zip`，在仓库根目录解压。程序会依次检查 `project5/` 和 `project5/project5/`，优先使用第一个同时包含下列三项的目录。原始数据、模型权重、缓存和署名报告均保留在本地。
 
 ```text
-project5/project5/
+project5/
 ├── data/
 │   ├── <guid>.txt
 │   └── <guid>.jpg
@@ -33,23 +33,55 @@ project5/project5/
 └── test_without_label.txt
 ```
 
-两份清单的表头均为 `guid,tag`。测试行标签应为 `null`。程序只使用清单列出的 GUID，每个 GUID 都应有一对同名文件。若只解压出一层目录，在下面三个数据命令中分别加上 `--data project5`。
+两份清单的表头均为 `guid,tag`。测试行标签应为 `null`。程序只使用清单列出的 GUID，每个 GUID 都应有一对同名文件。数据放在其他位置时，为每条数据命令传入相同的 `--data "D:\datasets\project5"`。
 
 ## 复现实验
 
-在项目根目录依次运行。完整运行会重新生成 `results/` 下的同名结果。想与仓库结果比较时，可在最后一条命令中加上 `--output work/recheck`。
+在项目根目录依次运行。完整运行会重新生成 `results/` 下的同名结果。想与仓库结果比较时，请为 `lab5.run` 和 `lab5.study` 同时加上 `--output work/recheck`。
 
 ```powershell
 python -m lab5.data
 python -m lab5.encode
 python -m lab5.run
+python -m lab5.study
 ```
 
 1. **检查数据。** 核对清单、编码、重复组和各类别数量。默认种子为 42。清洗后文本相同或图像字节相同的记录通过并查集归组。分层分组五折的第一折作为外层验证集，训练和验证分别有 3,200 和 800 条记录。
 2. **提取特征。** 首次运行需要连接 Hugging Face，两个权重合计约 1.1 GB。程序下载到 `work/models/` 并检查 SHA-256。默认优先使用 CUDA，批大小为 32。显存不足可加 `--batch-size 8`，CPU 可加 `--device cpu`。特征缓存在 `work/features.npz`，同一批数据重跑训练可跳过此步骤。更改数据顺序、内容、模型或特征处理逻辑后应重新编码。
 3. **调参和评测。** 在训练子集内部做四折交叉验证，按合并折外预测的 Macro-F1 选模，平分时比较准确率。外层评测包含相同超参数与各自调参两组对照。最后在全部标注记录上重训，按测试清单原顺序输出预测。
+4. **运行补充实验。** `lab5.study` 读取上一步的 `metrics.json` 和 `cv.csv`，核对数据划分后重跑控制变量和中性类别实验。它只生成分析结果，保留原测试预测。
 
-已备好特征时，`python -m lab5.run` 无需访问网络。自定义特征路径使用 `python -m lab5.encode --output work/custom.npz` 和 `python -m lab5.run --features work/custom.npz`。不同硬件、浮点库或批大小可能导致少量边界预测变化。
+已备好特征时，训练和补充实验均可离线运行。自定义特征路径可用 `python -m lab5.encode --output work/custom.npz`，随后给 `lab5.run` 和 `lab5.study` 都传入 `--features work/custom.npz`。不同硬件、浮点库或批大小可能导致少量边界预测变化。
+
+### 无法访问 Hugging Face 时如何复现
+
+在能联网且已安装依赖的电脑上，运行 `python -m lab5.encode --prepare-only` 预先下载两个固定版本的模型。此步不需要课程数据。将整个 `work/models` 拷贝到离线电脑同一位置，也可用 `--model-dir` 指向同时包含 `clip/` 和 `twitter/` 的文件夹。不要把模型加入 Git 或课程提交包。
+
+| 子目录 | 需要的文件 |
+| --- | --- |
+| `clip/` | `pytorch_model.bin`、`config.json`、`preprocessor_config.json` |
+| `twitter/` | `pytorch_model.bin`、`config.json`、`merges.txt`、`vocab.json`、`special_tokens_map.json` |
+
+也可以从文末两个固定版本的模型页面手动下载上表文件。离线电脑安装依赖并解压课程数据后运行以下命令。
+
+```powershell
+python -m lab5.encode --offline --prepare-only
+python -m lab5.data
+python -m lab5.encode --offline
+python -m lab5.run
+python -m lab5.study
+```
+
+`--offline` 禁用模型下载。缺少配置或分词文件时，错误信息会给出文件名。检查点 SHA-256 不符时，请重新获取固定版本的权重。只在显存不足时缩小批大小，如 `python -m lab5.encode --offline --batch-size 8`。
+
+若目标电脑也无法安装 Python 包，在同系统、同 Python 版本的联网电脑上先准备依赖包。下例与上述 CUDA 11.8 环境对应。将生成的 `work/wheels` 一并拷贝到离线电脑。
+
+```powershell
+python -m pip download --no-deps torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118 -d work/wheels
+python -m pip download -r requirements.txt --find-links work/wheels -d work/wheels
+```
+
+离线安装命令为 `python -m pip install --no-index --find-links work/wheels -r requirements.txt`。只用 CPU 时，将下载命令中的 `cu118` 换为 `cpu`。
 
 ## 方法和对照
 
