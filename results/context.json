@@ -1,0 +1,131 @@
+{
+  "context": {
+    "training_oof": {
+      "mix": 0.0,
+      "offset": -0.04,
+      "strength": 0.1,
+      "accuracy": 0.7675,
+      "macro_f1": 0.6819427501185009,
+      "neutral_f1": 0.47384615384615386,
+      "precision": 0.4888888888888889,
+      "recall": 0.4597014925373134,
+      "eligible": true
+    },
+    "validation": {
+      "accuracy": 0.74,
+      "macro_f1": 0.6447846328247734,
+      "confusion": [
+        [
+          175,
+          17,
+          46
+        ],
+        [
+          32,
+          35,
+          17
+        ],
+        [
+          66,
+          30,
+          382
+        ]
+      ],
+      "classes": {
+        "negative": {
+          "precision": 0.6410256410256411,
+          "recall": 0.7352941176470589,
+          "f1": 0.684931506849315,
+          "support": 238
+        },
+        "neutral": {
+          "precision": 0.4268292682926829,
+          "recall": 0.4166666666666667,
+          "f1": 0.42168674698795183,
+          "support": 84
+        },
+        "positive": {
+          "precision": 0.8584269662921349,
+          "recall": 0.799163179916318,
+          "f1": 0.8277356446370531,
+          "support": 478
+        }
+      }
+    },
+    "vs_reference": {
+      "fixed": 3,
+      "broken": 3,
+      "macro_f1_delta_ci95": [
+        -0.01967813577769255,
+        0.006501051833590768
+      ],
+      "neutral_f1_delta_ci95": [
+        -0.053145883365310384,
+        0.013901619223811647
+      ],
+      "neutral_recovered": 0,
+      "neutral_lost": 3,
+      "false_neutral": 47
+    }
+  },
+  "training_bins": [
+    {
+      "total": 1049,
+      "neutral": 45
+    },
+    {
+      "total": 471,
+      "neutral": 32
+    },
+    {
+      "total": 419,
+      "neutral": 44
+    },
+    {
+      "total": 460,
+      "neutral": 62
+    },
+    {
+      "total": 801,
+      "neutral": 152
+    }
+  ],
+  "cases": [
+    {
+      "guid": "1691",
+      "truth": "neutral",
+      "text_neutral": 0.8160064220428467,
+      "predictions": {
+        "reference": "negative",
+        "offset_only": "negative",
+        "late_gate": "neutral",
+        "calibrated": "negative",
+        "context": "negative"
+      }
+    },
+    {
+      "guid": "1764",
+      "truth": "positive",
+      "text_neutral": 0.549257755279541,
+      "predictions": {
+        "reference": "negative",
+        "offset_only": "negative",
+        "late_gate": "negative",
+        "calibrated": "negative",
+        "context": "negative"
+      }
+    },
+    {
+      "guid": "3202",
+      "truth": "neutral",
+      "text_neutral": 0.8350346684455872,
+      "predictions": {
+        "reference": "positive",
+        "offset_only": "positive",
+        "late_gate": "positive",
+        "calibrated": "positive",
+        "context": "positive"
+      }
+    }
+  ]
+}

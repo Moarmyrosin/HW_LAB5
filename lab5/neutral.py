@@ -13,6 +13,7 @@ from .run import detailed, paired
 NEUTRAL = LABELS.index("neutral")
 MIXES = (0., 0.25, 0.5, 0.75, 1.)
 OFFSETS = tuple(i / 100 for i in range(-8, 9, 2))
+STRENGTHS = (0., 0.05, 0.10, 0.20, 0.30, 0.40)
 MAX_ACCURACY_LOSS = 0.01
 
 
@@ -53,22 +54,39 @@ def out_of_fold(posts, features, y, groups, train, config):
     return raw[0], raw[1]
 
 
-def calibrate(y, interaction, late):
-    """Select by pooled OOF neutral F1 under an accuracy loss budget."""
+def apply_choice(interaction, late, choice, text_neutral=None):
+    offset = choice["offset"]
+    if "strength" in choice:
+        if text_neutral is None or text_neutral.shape != (len(interaction),):
+            raise ValueError("One text-neutral probability is required for each post")
+        offset = offset + choice["strength"] * (text_neutral - 0.5)
+    return gate(interaction, late, choice["mix"], offset)
+
+
+def _search(y, interaction, late, configs, text_neutral=None):
     minimum = (y == interaction.argmax(1)).mean() - MAX_ACCURACY_LOSS
     grid = []
-    for mix, offset in product(MIXES, OFFSETS):
-        pred = gate(interaction, late, mix, offset)
+    for config in configs:
+        pred = apply_choice(interaction, late, config, text_neutral)
         report = detailed(y, pred)
         neutral = report["classes"]["neutral"]
-        grid.append(dict(mix=mix, offset=offset, accuracy=report["accuracy"],
+        grid.append(dict(**config, accuracy=report["accuracy"],
                          macro_f1=report["macro_f1"], neutral_f1=neutral["f1"],
                          precision=neutral["precision"], recall=neutral["recall"],
                          eligible=bool(report["accuracy"] >= minimum - 1e-12)))
 
-    def choose(candidates):
-        return max((r for r in candidates if r["eligible"]),
-                   key=lambda r: (r["neutral_f1"], r["macro_f1"], r["accuracy"]))
+    return grid
+
+
+def choose(candidates):
+    return max((r for r in candidates if r["eligible"]),
+               key=lambda r: (r["neutral_f1"], r["macro_f1"], r["accuracy"]))
+
+
+def calibrate(y, interaction, late):
+    """Select by pooled OOF neutral F1 under an accuracy loss budget."""
+    configs = [dict(mix=m, offset=b) for m, b in product(MIXES, OFFSETS)]
+    grid = _search(y, interaction, late, configs)
 
     def fixed(mix):
         return next(r for r in grid if r["mix"] == mix and r["offset"] == 0)
@@ -82,12 +100,26 @@ def calibrate(y, interaction, late):
     return grid, selections
 
 
-def evaluate(y, groups, interaction, late, selections):
+def calibrate_context(y, interaction, late, text_neutral):
+    """Change the neutral threshold per post using a frozen text-only signal."""
+    configs = [dict(mix=0., offset=b, strength=k) for k, b in product(STRENGTHS, OFFSETS)]
+    grid = _search(y, interaction, late, configs, text_neutral)
+    return grid, choose(grid)
+
+
+def context_bins(y, text_neutral):
+    """Descriptive statistics from the training partition alone."""
+    bins = np.searchsorted([.2, .4, .6, .8], text_neutral, side="right")
+    return [dict(total=int((bins == i).sum()),
+                 neutral=int(((bins == i) & (y == NEUTRAL)).sum())) for i in range(5)]
+
+
+def evaluate(y, groups, interaction, late, selections, text_neutral=None):
     original = interaction.argmax(1)
     neutral = y == NEUTRAL
     results = {}
     for name, choice in selections.items():
-        proposed = gate(interaction, late, choice["mix"], choice["offset"])
+        proposed = apply_choice(interaction, late, choice, text_neutral)
         baseline_hits = original == NEUTRAL
         new_hits = proposed == NEUTRAL
         results[name] = {

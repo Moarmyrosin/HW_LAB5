@@ -6,10 +6,34 @@ from pathlib import Path
 import numpy as np
 
 from lab5.data import LABELS, Post
-from lab5.neutral import MAX_ACCURACY_LOSS, calibrate, evaluate, gate, out_of_fold
+from lab5.neutral import (MAX_ACCURACY_LOSS, apply_choice, calibrate, calibrate_context,
+                          context_bins, evaluate, gate, out_of_fold)
 
 
 class NeutralTests(unittest.TestCase):
+    def test_conditioned_offset_and_alignment(self):
+        raw = np.array([[0.40, 0.39, 0.21]] * 3)
+        p = np.array([0., 0.5, 1.])
+        config = dict(strength=.1, mix=0., offset=0.)
+        np.testing.assert_array_equal(apply_choice(raw, raw, config, p), [0, 0, 1])
+        with self.assertRaises(ValueError):
+            apply_choice(raw, raw, config, p[:2])
+        bins = context_bins(np.array([1, 0, 1]), p)
+        self.assertEqual(sum(b["total"] for b in bins), 3)
+        self.assertEqual([b["neutral"] for b in bins], [1, 0, 0, 0, 1])
+
+    def test_context_search_contains_offset_baseline(self):
+        y = np.arange(120) % 3
+        rng = np.random.default_rng(17)
+        raw = rng.random((len(y), 3))
+        late = rng.random((len(y), 3))
+        original, _ = calibrate(y, raw, late)
+        grid, chosen = calibrate_context(y, raw, late, rng.random(len(y)))
+        self.assertEqual(len(grid), 54)
+        self.assertEqual([r["neutral_f1"] for r in original if r["mix"] == 0],
+                         [r["neutral_f1"] for r in grid if r["strength"] == 0])
+        self.assertTrue(chosen["eligible"])
+
     def test_gate_preserves_polarity_and_reference_ties(self):
         raw = np.array([[3, 2, 1], [1, 2, 3], [2, 2, 1], [1, 2, 2]])
         late = np.array([[0, 1, 3], [0, 3, 1], [1, 0, 3], [2, 1, 0]])
@@ -74,3 +98,18 @@ class NeutralTests(unittest.TestCase):
             self.assertEqual(cm[1, 1] - results["reference"]["validation"]["confusion"][1][1],
                              changes["neutral_recovered"] - changes["neutral_lost"])
             self.assertEqual(changes["false_neutral"], cm[0, 1] + cm[2, 1])
+
+    def test_published_context_diagnostics(self):
+        root = Path(__file__).resolve().parents[1] / "results"
+        if not (root / "context.json").exists():
+            self.skipTest("No published context study")
+        data = json.loads((root / "context.json").read_text(encoding="utf-8"))
+        sizes = json.loads((root / "metrics.json").read_text(encoding="utf-8"))["data"]["train"]
+        self.assertEqual(sum(b["total"] for b in data["training_bins"]), sum(sizes.values()))
+        self.assertEqual(sum(b["neutral"] for b in data["training_bins"]), sizes["neutral"])
+        with (root / "context_cv.csv").open(encoding="utf-8") as stream:
+            grid = list(csv.DictReader(stream))
+        self.assertEqual(len(grid), 54)
+        winner = max((r for r in grid if r["eligible"] == "True"),
+                     key=lambda r: tuple(float(r[k]) for k in ("neutral_f1", "macro_f1", "accuracy")))
+        self.assertEqual(winner, {k: str(v) for k, v in data["context"]["training_oof"].items()})

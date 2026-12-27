@@ -8,10 +8,11 @@ from pathlib import Path
 import numpy as np
 from threadpoolctl import threadpool_limits
 
-from .data import DEFAULT_ROOT, audit, load_posts, make_split
+from .data import DEFAULT_ROOT, LABELS, audit, load_posts, make_split
 from .encode import FEATURES, load_features
 from .fusion import TEXT_SHARE, interaction_scores, kernels, quality, ridge, scores, select
-from .neutral import calibrate, decision_scores, evaluate, out_of_fold
+from .neutral import (NEUTRAL, apply_choice, calibrate, calibrate_context,
+                      context_bins, decision_scores, evaluate, out_of_fold)
 from .run import paired, write_table
 
 
@@ -72,6 +73,8 @@ def study(data, cache, output):
     config = metrics["selected_cv"]
     training_raw = out_of_fold(posts, features, y, groups, train, config)
     grid, choices = calibrate(y[train], *training_raw)
+    text_neutral = features["sentiment"][:, NEUTRAL].astype(float)
+    context_grid, context = calibrate_context(y[train], *training_raw, text_neutral[train])
     if not np.isclose(choices["reference"]["macro_f1"], config["macro_f1"]):
         raise ValueError("The OOF baseline differs from the original search")
     matrices = kernels(posts, features, train, valid)
@@ -81,13 +84,27 @@ def study(data, cache, output):
         raise ValueError("Reference metrics changed. Check data and feature cache.")
     raw = decision_scores(matrices, y[train], config)
     results = evaluate(y[valid], groups[valid], *raw, choices)
+    follow_up = evaluate(y[valid], groups[valid], *raw, {"context": context},
+                         text_neutral[valid])
+    follow_up["training_bins"] = context_bins(y[train], text_neutral[train])
+    # Three illustrative cases discussed after evaluation. They never enter tuning.
+    proposals = {name: apply_choice(*raw, choice, text_neutral[valid])
+                 for name, choice in {**choices, "context": context}.items()}
+    follow_up["cases"] = [
+        dict(guid=posts[j].guid, truth=LABELS[y[j]], text_neutral=text_neutral[j],
+             predictions={name: LABELS[p[i]] for name, p in proposals.items()})
+        for i, j in enumerate(valid) if posts[j].guid in ("3202", "1764", "1691")
+    ]
     write_table(output / "controls.csv", rows)
     write_table(output / "neutral_cv.csv", grid)
     (output / "neutral.json").write_text(json.dumps(results, indent=2) + "\n",
                                          encoding="utf-8", newline="\n")
+    write_table(output / "context_cv.csv", context_grid)
+    (output / "context.json").write_text(json.dumps(follow_up, indent=2) + "\n",
+                                         encoding="utf-8", newline="\n")
     for row in rows:
         print(f"{row['model']:20} {row['correct']:4}  Macro-F1 {row['macro_f1']:.4f}")
-    for name, item in results.items():
+    for name, item in {**results, "context": follow_up["context"]}.items():
         m = item["validation"]
         print(f"{name:20} neutral F1 {m['classes']['neutral']['f1']:.4f}  "
               f"accuracy {m['accuracy']:.4f}  Macro-F1 {m['macro_f1']:.4f}")
