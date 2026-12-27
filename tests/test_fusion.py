@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from lab5.data import LABELS, Post
-from lab5.fusion import VARIANTS, kernels, ridge, scores, select, tune
+from lab5.fusion import VARIANTS, blend, kernels, refine, ridge, scores, select, tune
 
 
 class FusionTests(unittest.TestCase):
@@ -48,3 +48,18 @@ class FusionTests(unittest.TestCase):
         self.assertEqual(rows, run())
         self.assertEqual(len(rows), len(VARIANTS))
         self.assertIn(select(rows)["model"], ("early", "late", "interaction"))
+
+    def test_weight_search_recovers_baseline(self):
+        args = (self.posts, self.features, self.y, np.arange(90), np.arange(72))
+        initial = select(tune(*args, grid=[(1.0, 0.5)]), ["interaction"])
+        candidate = refine(*args, initial, grid=[(0.65, 0.25)])[0]
+        self.assertEqual(initial["macro_f1"], candidate["macro_f1"])
+        self.assertEqual(initial["accuracy"], candidate["accuracy"])
+
+    def test_blend_limits(self):
+        text, image = np.eye(3), np.ones((3, 3))
+        np.testing.assert_allclose(blend(text, image, 1, 0), text)
+        np.testing.assert_allclose(blend(text, image, 0, 0), image)
+        np.testing.assert_allclose(blend(text, image, 0.4, 1), text * image)
+        with self.assertRaises(ValueError):
+            blend(text, image, 1.1, 0.5)

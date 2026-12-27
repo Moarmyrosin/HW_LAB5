@@ -17,6 +17,15 @@ GRID = tuple(product((0.1, 1.0, 10.0), (0.0, 0.5, 1.0)))
 FUSIONS = ("early", "late", "interaction")
 VARIANTS = ("semantic", "text", "image", "crop") + FUSIONS
 TEXT_SHARE = 0.65
+BLENDS = tuple(product((0.10, 0.25, 0.45, 0.65, 0.85), (0.0, 0.25, 0.5, 0.75)))
+
+
+def blend(text, image, share, interaction):
+    """Combine two additive kernels and an implicit outer product."""
+    if not 0 <= share <= 1 or not 0 <= interaction <= 1:
+        raise ValueError("Mixture weights must be in [0, 1]")
+    additive = share * text + (1 - share) * image
+    return (1 - interaction) * additive + interaction * (text * image)
 
 
 def kernels(posts, features, fit, query):
@@ -43,15 +52,13 @@ def kernels(posts, features, fit, query):
     center = normalize(features["center"][indices])
     full = normalize(features["full"][indices])
     image = cosine(center + full)
-    early = TEXT_SHARE * text + (1 - TEXT_SHARE) * image
     return {
         "semantic": semantic,
         "text": text,
         "image": image,
         "crop": TEXT_SHARE * text + (1 - TEXT_SHARE) * cosine(center),
-        "early": early,
-        # The product is an implicit outer product of the paired representations.
-        "interaction": 0.75 * early + 0.25 * (text * image),
+        "early": blend(text, image, TEXT_SHARE, 0.0),
+        "interaction": blend(text, image, TEXT_SHARE, 0.25),
     }
 
 
@@ -114,3 +121,27 @@ def tune(posts, features, y, groups, train, grid=GRID):
 def select(rows, names=FUSIONS):
     return max((r for r in rows if r["model"] in names),
                key=lambda r: (r["macro_f1"], r["accuracy"]))
+
+
+def predict_blend(matrices, labels, config):
+    kernel = blend(matrices["text"], matrices["image"],
+                   config["share"], config["interaction"])
+    return ridge(kernel, labels, config["alpha"], config["power"]).argmax(1)
+
+
+@threadpool_limits.wrap(limits=2, user_api="blas")
+def refine(posts, features, y, groups, train, initial, grid=BLENDS):
+    """Fix the interaction model's regularization and re-use the same inner folds."""
+    configs = [dict(model="blend", alpha=initial["alpha"], power=initial["power"],
+                    share=share, interaction=interaction) for share, interaction in grid]
+    splitter = StratifiedGroupKFold(n_splits=4, shuffle=True, random_state=SEED)
+    predictions = np.full((len(configs), len(train)), -1, dtype=int)
+    for fold, (a, b) in enumerate(splitter.split(train, y[train], groups[train]), 1):
+        print(f"Weight search {fold}/4", flush=True)
+        fit = train[a]
+        matrices = kernels(posts, features, fit, train[b])
+        for i, config in enumerate(configs):
+            predictions[i, b] = predict_blend(matrices, y[fit], config)
+        del matrices
+    return [dict(**config, **quality(y[train], pred))
+            for config, pred in zip(configs, predictions, strict=True)]
