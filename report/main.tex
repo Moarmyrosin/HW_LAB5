@@ -1,0 +1,182 @@
+\documentclass[UTF8,a4paper,12pt,fontset=fandol]{ctexart}
+\usepackage{fontspec,amsmath,amssymb,graphicx,booktabs,float,geometry,setspace}
+\usepackage{fancyhdr,xcolor,caption,hyperref}
+\geometry{left=1.7cm,right=1.7cm,top=2.45cm,bottom=2.35cm,headheight=17pt}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\AtBeginDocument{\zihao{-4}}
+\setstretch{1.2}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{2pt}
+\setlength{\intextsep}{8pt}
+\definecolor{ink}{HTML}{163448}
+\definecolor{accent}{HTML}{007973}
+\ctexset{
+  section={format=\heiti\zihao{4}\color{ink},beforeskip=1.3ex,afterskip=0.7ex},
+  subsection={format=\heiti\zihao{-4}\color{accent},beforeskip=1.1ex,afterskip=0.5ex}
+}
+\captionsetup{font=small,labelfont=bf,labelsep=quad,skip=4pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{ink}当代人工智能\quad 实验报告}
+\fancyhead[R]{\small\color{ink}实验五\quad 多模态情感分析}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\hypersetup{colorlinks=true,linkcolor=ink,citecolor=ink,urlcolor=accent,
+  pdftitle={多模态情感分析：文本、图像与图文交互}}
+\urlstyle{same}
+\newcommand{\student}{匿名}
+\newcommand{\studentid}{隐去}
+\InputIfFileExists{identity.tex}{}{}
+\newcommand{\term}[1]{\textcolor{ink}{\heiti #1}}
+\newcommand{\keyscore}[1]{\textcolor{accent}{\textbf{#1}}}
+\begin{document}
+\begin{center}
+    {\heiti\zihao{2}\color{ink} 多模态情感分析}\\[5pt]
+    {\zihao{4} 文本、图像与图文交互对情感三分类的影响}\\[12pt]
+    \begin{tabular}{rlrl}
+        课程名称： & 当代人工智能 & 实验名称： & 实验五：多模态情感分析 \\
+        学生姓名： & \student & 学生学号： & \studentid \\
+    \end{tabular}\\[7pt]
+    GitHub\quad\url{https://github.com/Moarmyrosin/HW_LAB5}
+\end{center}
+
+\section{实验目的与主要结果}
+社交媒体上的文字和照片有时传达不同的情绪。例如，一则客观的天气预报可以配上明亮的田野照片。面对这类样本，加入图片能帮助判断发帖者的情感，还是会把画面的观感误当作态度？本实验用同一批验证样本比较纯文本、纯图像和三种图文融合方法，预测消极、中性、积极三类标签。
+
+最终模型在 800 条验证样本中答对 \keyscore{592} 条，准确率为 \keyscore{74.00\%}，宏平均 F1（Macro-F1）为 \keyscore{64.98\%}。在固定正则化和类别权重时，融合比纯文本多答对 70 条，比纯图像多答对 63 条。与后期融合相比，最终模型多答对 14 条，但中性类少答对 6 条。两者的 Macro-F1 几乎相同。
+
+\section{数据与验证方案}
+按两份清单的 GUID 读取同名文本和 JPEG 图像。每条记录均能配对。原始目录还有未列入清单的文件，实验不使用这些文件。511 条测试记录没有真实标签，仅在模型确定后输出预测结果。
+
+\begin{table}[H]\centering
+\caption{按重复内容分组后的样本数}
+\begin{tabular}{lrrrr}
+\toprule
+数据划分 & 消极（negative） & 中性（neutral） & 积极（positive） & 合计\\
+\midrule
+训练子集 & 955 & 335 & 1,910 & 3,200\\
+外层验证集 & 238 & 84 & 478 & 800\\
+\midrule
+全部有标签样本 & 1,193 & 419 & 2,388 & 4,000\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+4,000 条标注记录中有 3,790 种清洗后忽略大小写的文本和 3,968 种图像文件。若两条记录的文本相同或图片字节完全相同，就用并查集将它们归入同一组，并保留传递关系。共得到 3,778 组，最大组有 31 条。由于不同配图或上下文可能对应不同标签，组内样本全部保留。
+
+固定随机种子 42，用分层分组五折的第一折作为外层验证集。两侧没有重复组。仅在训练子集上再做分层分组四折调参。中性只占标注样本的 10.48\%，所以选模时让三个类别的 F1 等权，同时报告准确率。始终预测积极的基线准确率为 59.75\%，Macro-F1 只有 24.93\%。
+
+\clearpage
+\section{模型设计}
+\subsection{文本如何同时保留语义和话题词}
+样本量有限，直接微调整套编码器需要在少量中性样本上估计大量参数。因此固定两个预训练网络，只用本实验的标签训练分类器。文本先按 UTF-8 解码，失败时尝试 GB18030。将用户提及和网址替换为统一标记，还原 HTML 实体、压缩空白，保留话题标签、否定词和标点。
+
+使用基于 TimeLMs 的 Twitter-RoBERTa 情感模型\textsuperscript{[1]}，每条最多 128 个词元。取倒数第二层的 768 维表示，忽略填充位置后求均值，另保留原情感分类头的三类概率。前者表达语境，后者提供已有的情感判断。额外使用 TF-IDF 保留单词和相邻双词，在每个训练折内拟合词表，剔除文档频次小于 2 的项。
+
+设 $H$ 为池化表示减去训练折均值并按行归一化后的矩阵，$P$ 为三类概率，$V$ 为归一化词频特征。定义文本相似度矩阵
+\[
+  K_T=0.6\bigl(0.8HH^\top+0.2PP^\top\bigr)+0.4VV^\top .
+\]
+这里的系数用于固定文本内部各部分的比例，后续单独搜索图文两侧的权重。
+
+\subsection{为什么保留图片边缘}
+训练子集中有 1,193 张图片的长边至少是短边的 1.5 倍。只取正方形中心区域，可能裁掉照片边缘的文字或人物。对每张图生成两种视图，一种按 CLIP 默认方式缩放并中心裁剪，另一种等比缩放完整画面，用接近训练均值的颜色补边。两者都得到 $224\times224$ 的 RGB 输入。
+
+将两种视图送入冻结的 CLIP ViT-B/32 图像编码器\textsuperscript{[2]}，各得到一个 512 维投影。分别归一化后相加，再减去训练折均值、按行归一化，记为 $I$。图像相似度为 $K_I=II^\top$。只用中心裁剪的对照组采用相同的特征处理流程。
+
+\subsection{怎样表达两种模态的共同信息}
+早期融合等价于拼接加权特征。后期融合分别训练两个分类器，再按权重合并三类预测分数。前者允许联合拟合，后者保留各分支独立的决策。为检验两条帖子在文字和图片上同时相似是否有用，进一步加入逐元素乘积项
+\[
+ K=(1-\rho)\bigl[sK_T+(1-s)K_I\bigr]+\rho(K_T\odot K_I).
+\]
+其中 $s$ 控制加法部分的文本比例，$\rho$ 控制交互项权重。当两对图文在两个模态上的相似度都较高时，乘积会提供额外信号。它等价于对图文特征的外积取内积，程序只需计算样本间的核矩阵，无须显式构造高维外积。中心化后的相似度可为负，因此不能将乘积直接解释为图文一致的概率。
+
+\clearpage
+\section{训练与超参数选择}
+\subsection{带类别权重的核岭回归}
+对类别 $c$ 的样本赋予权重 $w_i=[n/(3n_c)]^\gamma$，其中 $n_c$ 是当前训练折该类的样本数。令 $W=\mathrm{diag}(w_i)$，$Y$ 为三列独热标签矩阵。为引入偏置，在核矩阵各元素上加 1，记为 $\widetilde K$。通过求解线性方程得到系数 $A$，再取三个分数中的最大者
+\[
+  (\widetilde K+\lambda W^{-1}) A=Y,\qquad
+  \hat y(x)=\arg\max_c \bigl[\widetilde K(x,X) A\bigr]_c .
+\]
+实现用双精度正定方程求解器。所有实验共享相同的划分、编码器和标签顺序。验证与测试样本均只同训练样本比较，中心化均值、词表及类别频数完全由当前训练折提供。
+
+\subsection{两轮搜索都只使用训练子集}
+第一轮固定 $s=0.65$，交互模型的 $\rho=0.25$，在 $\lambda\in\{0.1,1,10\}$ 和 $\gamma\in\{0,0.5,1\}$ 上搜索。对每个配置拼接四折的折外预测后计算 Macro-F1，同分时选准确率更高者。纯文本、纯图像、早期融合、后期融合、初始交互模型各自最优的 Macro-F1 依次为 57.99\%、61.74\%、66.19\%、64.44\%、67.14\%。
+
+图像单支在此轮超过文本单支，最初给文本分配 65\% 的做法值得重新检验。第二轮固定初始交互模型选出的 $\lambda=1,\gamma=1$，沿用相同的折，比较 5 种文本比例和 4 种交互权重。
+
+\begin{figure}[H]\centering
+\includegraphics[width=.85\linewidth]{weights.png}
+\caption{训练子集四折折外 Macro-F1（\%）。横轴为加法项中文本占比，纵轴为交互权重。}
+\end{figure}
+
+最高点为 $s=0.45,\rho=0.50$，折外 Macro-F1 为 67.95\%，准确率为 76.47\%。当 $s=0.45$ 时，交互权重从 0 增加到 0.50，Macro-F1 从 65.56\% 上升至 67.95\%，继续增至 0.75 则回落至 67.80\%。相邻设置差距很小。此处只据此确定最终配置，性能评价使用下一页的独立验证结果。
+
+\clearpage
+\section{验证结果与消融实验}
+为比较两种模态的贡献，固定 $\lambda=1,\gamma=1$，在相同的 3,200 条训练记录上重训各分类器。纯文本只用 $K_T$，纯图像只用 $K_I$，两者均移除交互项。早期、后期和初始交互模型沿用第一轮比例。所有方法在同一批 800 条记录上评分，各项均以百分数表示。
+
+\begin{table}[H]\centering
+\caption{相同正则化与类别权重下的验证集表现}
+\begin{tabular}{lrrrrr}
+\toprule
+模型 & 准确率 & Macro-F1 & 消极 F1 & 中性 F1 & 积极 F1\\
+\midrule
+纯文本 & 65.25 & 56.83 & 64.34 & 33.16 & 73.00\\
+纯图像 & 66.13 & 58.65 & 59.45 & 39.04 & 77.45\\
+早期融合（仅中心裁剪） & 72.50 & 64.39 & 67.60 & 44.00 & 81.56\\
+早期融合（双视图） & 72.75 & 64.43 & 67.47 & 43.88 & 81.95\\
+后期融合 & 72.25 & 64.98 & 66.14 & \keyscore{48.35} & 80.44\\
+初始交互 & 73.75 & 64.84 & 67.73 & 44.07 & 82.74\\
+\midrule
+最终交互 & \keyscore{74.00} & 64.98 & \keyscore{68.51} & 43.68 & 82.74\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\term{参数选择会改变结论的幅度。}单独为纯图像调参，四折选出 $\lambda=10,\gamma=0.5$，外层准确率达到 72.63\%，Macro-F1 为 62.49\%。最终模型相对它的 Macro-F1 优势缩小到 2.49 个百分点。纯文本单独调参仍选中表中参数。双视图比单裁剪只多答对 2 条，单次划分不足以证明该预处理有稳定收益。
+
+\begin{figure}[H]\centering
+\includegraphics[width=.86\linewidth]{intervals.png}
+\caption{最终模型减去各对照的 Macro-F1 差值。按验证集的 745 个重复组配对重采样 2,000 次。}
+\end{figure}
+
+\term{哪些改动有较明确的收益？}相对表中的纯文本模型，最终模型纠正 122 条、同时将 52 条原本正确的样本判错。相对纯图像模型，两项计数为 118 和 55。两组差值的 95\% 百分位区间均在零以上。与早期、后期和初始交互融合的差值区间均跨零，无法据此认定某一融合结构稳定领先。该区间只反映此验证集的抽样波动，没有涵盖重新训练和重新划分带来的变化。
+
+\clearpage
+\section{误差分析与实现问题}
+\begin{table}[H]\centering
+\caption{最终模型的混淆矩阵与分类指标。行表示真实标签，列表示预测标签。}
+\begin{tabular}{lrrrrrr}
+\toprule
+真实类别 & 预测消极 & 预测中性 & 预测积极 & 精确率（\%） & 召回率（\%） & F1（\%）\\
+\midrule
+消极 & \keyscore{173} & 19 & 46 & 64.79 & 72.69 & 68.51\\
+中性 & 30 & \keyscore{38} & 16 & 42.22 & 45.24 & 43.68\\
+积极 & 64 & 33 & \keyscore{381} & 86.00 & 79.71 & 82.74\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{中性样本为何容易被误判}
+84 条中性样本中，30 条被判为消极，16 条被判为积极。相较后期融合，最终模型在消极和积极类分别多答对 5 条和 15 条，中性类少答对 6 条。这解释了为什么准确率上升而 Macro-F1 几乎持平。
+
+\term{天气预报（GUID 3202）。}文字描述局部降雨和次日天气，图片是明亮的田野。纯文本正确预测中性，纯图像和最终模型均预测积极。照片的观感与发帖者表达的态度在此处并不相同。
+
+\term{朋友分享演出（GUID 1764）。}发帖者感谢朋友分享无法亲自观看的演出。两种单模态模型都判断为积极，最终模型却判为消极。这说明联合分类器有时会推翻两个正确的单支结果。若继续实验，可在训练折中检验两支高置信且判断一致时降低交互权重的策略。
+
+\subsection{实现中遇到的问题与修复}
+\term{解码错误。}部分文本含有 UTF-8 无法解码的字节。改用严格的 UTF-8 优先、GB18030 回退后，4,511 条记录中有 1,061 条通过回退读入。单元测试覆盖了弯引号、换行、用户提及和话题词，避免直接丢弃异常字节。
+
+\term{样本错位风险。}文件顺序和清单顺序不同，直接按文件名排序会改变测试行序。提取与预测统一以清单为准，并把有序 GUID、清洗文本、图片摘要和模型版本写入缓存指纹。测试中交换两条记录会拒绝旧缓存。最终将预测列还原为 null 后逐行核对了原清单。
+
+\section{复现与提交}
+实验使用 Windows、Python 3.13.2、PyTorch 2.7.1+cu118、Transformers 4.52.4 和 RTX 4060 Laptop GPU。先提取冻结特征，再调参、验证。最后保持配置不变，用全部 4,000 条标注记录重训。511 条预测中消极 172 条、中性 67 条、积极 272 条。测试集未公开真值，因此没有测试集准确率。
+
+\vspace{3pt}
+{\small\noindent\term{参考文献}\\
+{[1]} Loureiro D. et al. \href{https://arxiv.org/abs/2202.03829}{TimeLMs: Diachronic Language Models from Twitter}. 2022.\\
+{[2]} Radford A. et al. \href{https://arxiv.org/abs/2103.00020}{Learning Transferable Visual Models From Natural Language Supervision}. 2021.}
+\end{document}
