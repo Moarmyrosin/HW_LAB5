@@ -1,0 +1,274 @@
+{
+  "reference": {
+    "training_oof": {
+      "mix": 0.0,
+      "offset": 0.0,
+      "accuracy": 0.7646875,
+      "macro_f1": 0.6794598116695898,
+      "neutral_f1": 0.46953937592867756,
+      "precision": 0.46745562130177515,
+      "recall": 0.4716417910447761,
+      "eligible": true
+    },
+    "validation": {
+      "accuracy": 0.74,
+      "macro_f1": 0.6497638958549343,
+      "confusion": [
+        [
+          173,
+          19,
+          46
+        ],
+        [
+          30,
+          38,
+          16
+        ],
+        [
+          64,
+          33,
+          381
+        ]
+      ],
+      "classes": {
+        "negative": {
+          "precision": 0.6479400749063671,
+          "recall": 0.726890756302521,
+          "f1": 0.6851485148514852,
+          "support": 238
+        },
+        "neutral": {
+          "precision": 0.4222222222222222,
+          "recall": 0.4523809523809524,
+          "f1": 0.4367816091954023,
+          "support": 84
+        },
+        "positive": {
+          "precision": 0.8600451467268623,
+          "recall": 0.797071129707113,
+          "f1": 0.8273615635179153,
+          "support": 478
+        }
+      }
+    },
+    "vs_reference": {
+      "fixed": 0,
+      "broken": 0,
+      "macro_f1_delta_ci95": [
+        0.0,
+        0.0
+      ],
+      "neutral_f1_delta_ci95": [
+        0.0,
+        0.0
+      ],
+      "neutral_recovered": 0,
+      "neutral_lost": 0,
+      "false_neutral": 52
+    }
+  },
+  "offset_only": {
+    "training_oof": {
+      "mix": 0.0,
+      "offset": -0.02,
+      "accuracy": 0.766875,
+      "macro_f1": 0.6810886448441685,
+      "neutral_f1": 0.4723926380368098,
+      "precision": 0.48580441640378547,
+      "recall": 0.4597014925373134,
+      "eligible": true
+    },
+    "validation": {
+      "accuracy": 0.7425,
+      "macro_f1": 0.6506818274081702,
+      "confusion": [
+        [
+          174,
+          18,
+          46
+        ],
+        [
+          30,
+          37,
+          17
+        ],
+        [
+          64,
+          31,
+          383
+        ]
+      ],
+      "classes": {
+        "negative": {
+          "precision": 0.6492537313432836,
+          "recall": 0.7310924369747899,
+          "f1": 0.6877470355731226,
+          "support": 238
+        },
+        "neutral": {
+          "precision": 0.43023255813953487,
+          "recall": 0.44047619047619047,
+          "f1": 0.43529411764705883,
+          "support": 84
+        },
+        "positive": {
+          "precision": 0.8587443946188341,
+          "recall": 0.801255230125523,
+          "f1": 0.829004329004329,
+          "support": 478
+        }
+      }
+    },
+    "vs_reference": {
+      "fixed": 3,
+      "broken": 1,
+      "macro_f1_delta_ci95": [
+        -0.008351613464611276,
+        0.008345858541786733
+      ],
+      "neutral_f1_delta_ci95": [
+        -0.02520377021255173,
+        0.014559985632183928
+      ],
+      "neutral_recovered": 0,
+      "neutral_lost": 1,
+      "false_neutral": 49
+    }
+  },
+  "late_gate": {
+    "training_oof": {
+      "mix": 1.0,
+      "offset": 0.0,
+      "accuracy": 0.7446875,
+      "macro_f1": 0.6487091374911875,
+      "neutral_f1": 0.39831697054698456,
+      "precision": 0.37566137566137564,
+      "recall": 0.42388059701492536,
+      "eligible": false
+    },
+    "validation": {
+      "accuracy": 0.73875,
+      "macro_f1": 0.6632070404950641,
+      "confusion": [
+        [
+          175,
+          17,
+          46
+        ],
+        [
+          27,
+          44,
+          13
+        ],
+        [
+          69,
+          37,
+          372
+        ]
+      ],
+      "classes": {
+        "negative": {
+          "precision": 0.6457564575645757,
+          "recall": 0.7352941176470589,
+          "f1": 0.68762278978389,
+          "support": 238
+        },
+        "neutral": {
+          "precision": 0.4489795918367347,
+          "recall": 0.5238095238095238,
+          "f1": 0.4835164835164835,
+          "support": 84
+        },
+        "positive": {
+          "precision": 0.8631090487238979,
+          "recall": 0.7782426778242678,
+          "f1": 0.8184818481848185,
+          "support": 478
+        }
+      }
+    },
+    "vs_reference": {
+      "fixed": 21,
+      "broken": 22,
+      "macro_f1_delta_ci95": [
+        -0.014197523874249152,
+        0.04118832411322577
+      ],
+      "neutral_f1_delta_ci95": [
+        -0.01924911268855367,
+        0.11369538243514155
+      ],
+      "neutral_recovered": 9,
+      "neutral_lost": 3,
+      "false_neutral": 54
+    }
+  },
+  "calibrated": {
+    "training_oof": {
+      "mix": 0.0,
+      "offset": -0.02,
+      "accuracy": 0.766875,
+      "macro_f1": 0.6810886448441685,
+      "neutral_f1": 0.4723926380368098,
+      "precision": 0.48580441640378547,
+      "recall": 0.4597014925373134,
+      "eligible": true
+    },
+    "validation": {
+      "accuracy": 0.7425,
+      "macro_f1": 0.6506818274081702,
+      "confusion": [
+        [
+          174,
+          18,
+          46
+        ],
+        [
+          30,
+          37,
+          17
+        ],
+        [
+          64,
+          31,
+          383
+        ]
+      ],
+      "classes": {
+        "negative": {
+          "precision": 0.6492537313432836,
+          "recall": 0.7310924369747899,
+          "f1": 0.6877470355731226,
+          "support": 238
+        },
+        "neutral": {
+          "precision": 0.43023255813953487,
+          "recall": 0.44047619047619047,
+          "f1": 0.43529411764705883,
+          "support": 84
+        },
+        "positive": {
+          "precision": 0.8587443946188341,
+          "recall": 0.801255230125523,
+          "f1": 0.829004329004329,
+          "support": 478
+        }
+      }
+    },
+    "vs_reference": {
+      "fixed": 3,
+      "broken": 1,
+      "macro_f1_delta_ci95": [
+        -0.008351613464611276,
+        0.008345858541786733
+      ],
+      "neutral_f1_delta_ci95": [
+        -0.02520377021255173,
+        0.014559985632183928
+      ],
+      "neutral_recovered": 0,
+      "neutral_lost": 1,
+      "false_neutral": 49
+    }
+  }
+}

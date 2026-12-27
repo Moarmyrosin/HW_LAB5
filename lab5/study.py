@@ -11,6 +11,7 @@ from threadpoolctl import threadpool_limits
 from .data import DEFAULT_ROOT, audit, load_posts, make_split
 from .encode import FEATURES, load_features
 from .fusion import TEXT_SHARE, interaction_scores, kernels, quality, ridge, scores, select
+from .neutral import calibrate, decision_scores, evaluate, out_of_fold
 from .run import paired, write_table
 
 
@@ -68,15 +69,28 @@ def study(data, cache, output):
     metrics, image_config = read_design(output, posts, test)
     features = load_features(posts + test, cache)
     y, groups, train, valid = make_split(posts)
+    config = metrics["selected_cv"]
+    training_raw = out_of_fold(posts, features, y, groups, train, config)
+    grid, choices = calibrate(y[train], *training_raw)
+    if not np.isclose(choices["reference"]["macro_f1"], config["macro_f1"]):
+        raise ValueError("The OOF baseline differs from the original search")
     matrices = kernels(posts, features, train, valid)
-    rows = controls(matrices, y[train], y[valid], groups[valid],
-                    metrics["selected_cv"], image_config)
+    rows = controls(matrices, y[train], y[valid], groups[valid], config, image_config)
     original = metrics["validation"]["matched"]["blend"]
     if any(not np.isclose(rows[0][key], original[key]) for key in ("accuracy", "macro_f1")):
         raise ValueError("Reference metrics changed. Check data and feature cache.")
+    raw = decision_scores(matrices, y[train], config)
+    results = evaluate(y[valid], groups[valid], *raw, choices)
     write_table(output / "controls.csv", rows)
+    write_table(output / "neutral_cv.csv", grid)
+    (output / "neutral.json").write_text(json.dumps(results, indent=2) + "\n",
+                                         encoding="utf-8", newline="\n")
     for row in rows:
         print(f"{row['model']:20} {row['correct']:4}  Macro-F1 {row['macro_f1']:.4f}")
+    for name, item in results.items():
+        m = item["validation"]
+        print(f"{name:20} neutral F1 {m['classes']['neutral']['f1']:.4f}  "
+              f"accuracy {m['accuracy']:.4f}  Macro-F1 {m['macro_f1']:.4f}")
 
 
 if __name__ == "__main__":

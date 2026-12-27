@@ -31,7 +31,7 @@ def detailed(y, pred):
     }
 
 
-def paired(y, baseline, chosen, groups, repeats=2000):
+def paired(y, baseline, chosen, groups, repeats=2000, include_neutral=False):
     """Paired percentile intervals by drawing duplicate groups, not individual posts."""
     changed = (chosen == y).astype(int) - (baseline == y).astype(int)
     _, group = np.unique(groups, return_inverse=True)
@@ -40,18 +40,25 @@ def paired(y, baseline, chosen, groups, repeats=2000):
     for i, pred in enumerate((baseline, chosen)):
         np.add.at(counts[:, i], (group, y, pred), 1)
     rng = np.random.default_rng(SEED)
-    samples = []
+    samples, neutral_samples = [], []
     for start in range(0, repeats, 100):
         draw = rng.integers(n, size=(min(repeats - start, 100), n))
         cm = counts[draw].sum(axis=1)
         denom = cm.sum(axis=-1) + cm.sum(axis=-2)
-        macro = (2 * cm.diagonal(axis1=-2, axis2=-1) / np.maximum(denom, 1)).mean(-1)
+        f1 = 2 * cm.diagonal(axis1=-2, axis2=-1) / np.maximum(denom, 1)
+        macro = f1.mean(-1)
         samples.extend(macro[:, 1] - macro[:, 0])
-    return {
+        if include_neutral:
+            neutral_f1 = f1[:, :, LABELS.index("neutral")]
+            neutral_samples.extend(neutral_f1[:, 1] - neutral_f1[:, 0])
+    result = {
         "fixed": int((changed == 1).sum()),
         "broken": int((changed == -1).sum()),
         "macro_f1_delta_ci95": np.quantile(samples, [0.025, 0.975]).tolist(),
     }
+    if include_neutral:
+        result["neutral_f1_delta_ci95"] = np.quantile(neutral_samples, [0.025, 0.975]).tolist()
+    return result
 
 
 def validate(posts, features, y, groups, train, valid, grid, config):
